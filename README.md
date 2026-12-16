@@ -28,7 +28,7 @@ openclaw plugins install clawhub:randuhmm/openclaw-agent-acl
 Or directly from git (for pre-release versions or self-hosted installs):
 
 ```bash
-openclaw plugins install git:github.com/randuhmm/openclaw-agent-acl
+openclaw plugins install --force --accept-capabilities git:github.com/randuhmm/openclaw-agent-acl@v1.0.3
 ```
 
 ## Configuration
@@ -178,7 +178,7 @@ Run `openclaw agents list` to confirm the exact agent ID. Agent IDs are case-sen
 
 ## Plugin manifest
 
-The plugin uses an ordinary `before_tool_call` hook (a block is terminal and skips lower-priority handlers), so the manifest declares no contracts and installing it needs no `--accept-capabilities`. Up to 1.0.2 it declared `contracts.trustedToolPolicies`, which only gates `api.registerTrustedToolPolicy()` and was never used.
+The plugin uses an ordinary `before_tool_call` hook (a block is terminal and skips lower-priority handlers), so the manifest declares no contracts (`openclaw plugins inspect agent-acl` shows no capabilities). OpenClaw 2026.11 still asks for consent on any git install: add `--force --accept-capabilities` there. Up to 1.0.2 it declared `contracts.trustedToolPolicies`, which only gates `api.registerTrustedToolPolicy()` and was never used.
 
 ## Requirements
 

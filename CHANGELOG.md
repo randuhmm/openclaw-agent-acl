@@ -10,8 +10,8 @@
 
 ### Changed
 - Dropped `contracts.trustedToolPolicies` from the manifest. It gates `api.registerTrustedToolPolicy()`,
-  which the plugin never used; the ordinary `before_tool_call` hook needs no contract, so installs no
-  longer need `--accept-capabilities`.
+  which the plugin never used; the ordinary `before_tool_call` hook needs no contract. (OpenClaw 2026.11
+  still asks for `--accept-capabilities` on any git install, so keep that flag there.)
 - Tested against OpenClaw 2026.11.1 (dev dependency pinned for typecheck; CI on Node 24, which it needs);
   peer dependency `>=2026.6.8`.
 - CHANGELOG: the web UI notes sat under a second `1.0.1` heading; they shipped in 1.0.2 and are listed there.
