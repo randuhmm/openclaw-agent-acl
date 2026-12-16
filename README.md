@@ -28,7 +28,7 @@ openclaw plugins install clawhub:randuhmm/openclaw-agent-acl
 Or directly from git (for pre-release versions or self-hosted installs):
 
 ```bash
-openclaw plugins install --force --accept-capabilities git:github.com/randuhmm/openclaw-agent-acl@v1.0.3
+openclaw plugins install --force --accept-capabilities git:github.com/randuhmm/openclaw-agent-acl@v1.0.4
 ```
 
 ## Configuration

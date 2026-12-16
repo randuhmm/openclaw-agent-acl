@@ -180,14 +180,14 @@ Assets are resolved by stripping the `uiPath` prefix, normalizing the result, an
 
 ## Testing
 
-The plugin ships with a Vitest unit test suite (72 tests across three files) that covers all branching logic without requiring a running OpenClaw gateway.
+The plugin ships with a Vitest unit test suite (74 tests across four files) that covers all branching logic without requiring a running OpenClaw gateway.
 
 **Mocking strategy**: `node:fs` (`readFileSync`, `writeFileSync`, `renameSync`, `unlinkSync`) is mocked per-test. `openclaw/plugin-sdk/plugin-entry` is a pass-through in `index.test.ts` so `definePluginEntry` returns its argument directly. `node:url`'s `fileURLToPath` returns a fixed path in `http-ui.test.ts` to make the static asset directory deterministic.
 
 The `before_tool_call` handler is captured from `api.on()` spy calls; the HTTP handler is captured from `api.registerHttpRoute()` spy calls. Both are invoked directly in tests.
 
 ```bash
-npm test               # run all 72 tests once
+npm test               # run all 74 tests once
 npm run test:coverage  # run tests + generate coverage/lcov.info
 ```
 

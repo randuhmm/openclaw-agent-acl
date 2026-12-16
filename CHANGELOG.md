@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+## [1.0.4] - 2026-12-16
+
+### Fixed
+- The gateway did not load 1.0.3 at all on OpenClaw 2026.11: startup only imports plugins whose manifest declares
+  `activation.onStartup` (or another activation trigger), and the dropped `trustedToolPolicies` contract had been
+  the plugin's only trigger. The manifest now declares `"activation": {"onStartup": true}`, and a test checks it.
+  Don't run 1.0.3.
+
 ## [1.0.3] - 2026-12-16
 
 ### Fixed

@@ -2,6 +2,9 @@
   "id": "agent-acl",
   "name": "Agent Tool ACL",
   "description": "Restricts MCP server tool access per agent via a JSON allowlist.",
+  "activation": {
+    "onStartup": true
+  },
   "configSchema": {
     "type": "object",
     "properties": {

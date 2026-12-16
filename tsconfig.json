@@ -6,7 +6,9 @@
     "strict": true,
     "noEmit": true,
     "skipLibCheck": true,
-    "types": ["node"]
+    "types": [
+      "node"
+    ]
   },
   "include": [
     "index.ts",
@@ -15,6 +17,7 @@
     "index.test.ts",
     "acl-store.test.ts",
     "http-ui.test.ts",
-    "vitest.config.ts"
+    "vitest.config.ts",
+    "manifest.test.ts"
   ]
 }

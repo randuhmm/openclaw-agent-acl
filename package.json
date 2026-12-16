@@ -1,6 +1,6 @@
 {
   "name": "@randuhmm/openclaw-agent-acl",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Per-agent MCP tool access control for OpenClaw",
   "type": "module",
   "scripts": {

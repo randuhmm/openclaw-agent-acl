@@ -10,7 +10,7 @@ The plugin is split across three TypeScript source files so the security-critica
 
 ```bash
 npm install            # install dev deps
-npm test               # run all 72 Vitest tests
+npm test               # run all 74 Vitest tests
 npm run test:coverage  # run tests + generate coverage/lcov.info
 npm run typecheck      # tsc --noEmit (covers all source + test files)
 npm run build          # compile → dist/index.js + dist/agent-acl-ui/
