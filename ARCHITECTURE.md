@@ -60,9 +60,9 @@ Any MCP server not listed in `acl.json` is fully unrestricted. This is an intent
 
 The agent ID is taken from `ctx.agentId`, falling back to `"main"` if absent. Agent IDs in `allowAgents` must match exactly (case-sensitive).
 
-### Plugin manifest: `trustedToolPolicies`
+### Plugin manifest
 
-The `openclaw.plugin.json` declares `contracts.trustedToolPolicies: ["agent-acl"]`. This contract grants the plugin permission to intercept `before_tool_call` events and return block decisions. Without it, the gateway would not dispatch the hook to this plugin.
+No contracts: an ordinary `api.on('before_tool_call')` handler needs none, and its `block: true` is terminal. (`contracts.trustedToolPolicies`, declared up to 1.0.2, only gates `api.registerTrustedToolPolicy()`, which the plugin doesn't use.)
 
 ---
 
@@ -180,14 +180,14 @@ Assets are resolved by stripping the `uiPath` prefix, normalizing the result, an
 
 ## Testing
 
-The plugin ships with a Vitest unit test suite (71 tests across three files) that covers all branching logic without requiring a running OpenClaw gateway.
+The plugin ships with a Vitest unit test suite (72 tests across three files) that covers all branching logic without requiring a running OpenClaw gateway.
 
 **Mocking strategy**: `node:fs` (`readFileSync`, `writeFileSync`, `renameSync`, `unlinkSync`) is mocked per-test. `openclaw/plugin-sdk/plugin-entry` is a pass-through in `index.test.ts` so `definePluginEntry` returns its argument directly. `node:url`'s `fileURLToPath` returns a fixed path in `http-ui.test.ts` to make the static asset directory deterministic.
 
 The `before_tool_call` handler is captured from `api.on()` spy calls; the HTTP handler is captured from `api.registerHttpRoute()` spy calls. Both are invoked directly in tests.
 
 ```bash
-npm test               # run all 71 tests once
+npm test               # run all 72 tests once
 npm run test:coverage  # run tests + generate coverage/lcov.info
 ```
 

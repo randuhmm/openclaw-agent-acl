@@ -77,13 +77,25 @@ function serveStatic(res: ServerResponse, filePath: string): void {
   res.end(contents);
 }
 
+/**
+ * Agent ids from the gateway config. OpenClaw 2026.10+ keys agents by id under `agents.entries`
+ * (doctor migrates the older `agents.list` array); read both so the UI works on either.
+ */
+export function knownAgents(agents: unknown): string[] {
+  const a = (agents ?? {}) as { entries?: Record<string, unknown>; list?: Array<{ id?: unknown }> };
+  const ids = new Set<string>();
+  if (a.entries && typeof a.entries === 'object') Object.keys(a.entries).forEach((id) => ids.add(id));
+  if (Array.isArray(a.list)) a.list.forEach((x) => typeof x?.id === 'string' && ids.add(x.id));
+  return [...ids];
+}
+
 function buildViewModel(api: OpenClawPluginApi, store: AclStore, aclPath: string): unknown {
   const mcpServers = api.config.mcp?.servers ?? {};
   const knownMcpServers = Object.entries(mcpServers).map(([name, cfg]) => ({
     name,
     enabled: cfg?.enabled !== false,
   }));
-  const knownAgentIds = (api.config.agents?.list ?? []).map((a) => a.id);
+  const knownAgentIds = knownAgents(api.config.agents);
   return {
     servers: store.get().servers,
     knownMcpServers,

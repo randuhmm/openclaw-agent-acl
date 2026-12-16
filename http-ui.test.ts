@@ -45,7 +45,7 @@ function makeRequest(opts: { method?: string; url?: string; body?: string }) {
 }
 
 type MockApi = {
-  config: { mcp?: { servers?: Record<string, { enabled?: boolean }> }; agents?: { list?: Array<{ id: string }> } };
+  config: { mcp?: { servers?: Record<string, { enabled?: boolean }> }; agents?: { list?: Array<{ id: string }>; entries?: Record<string, unknown> } };
   logger: { info: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   registerHttpRoute: ReturnType<typeof vi.fn>;
   _getHandler: () => (req: unknown, res: unknown) => Promise<boolean | void>;
@@ -166,6 +166,18 @@ describe('GET /api/state', () => {
     await handler(req, res);
 
     expect(JSON.parse(res._getBody()).knownMcpServers).toEqual([]);
+  });
+
+  it('reads knownAgentIds from agents.entries (OpenClaw 2026.10+) and the legacy list', async () => {
+    const api = makeApi({ agentList: [{ id: 'legacy' }] });
+    api.config.agents!.entries = { main: {}, 'family-chef': {} };
+    const handler = reg(api, makeStore(), '/proj/acl.json');
+
+    const req = makeRequest({ method: 'GET', url: '/agent-acl-ui/api/state' });
+    const res = makeServerResponse();
+    await handler(req, res);
+
+    expect(JSON.parse(res._getBody()).knownAgentIds).toEqual(['main', 'family-chef', 'legacy']);
   });
 
   it('returns empty knownAgentIds when config.agents.list is absent', async () => {

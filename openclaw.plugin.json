@@ -21,8 +21,5 @@
       }
     },
     "additionalProperties": false
-  },
-  "contracts": {
-    "trustedToolPolicies": ["agent-acl"]
   }
 }

@@ -176,13 +176,13 @@ The plugin now gives a clear error message if `acl.json` is missing or malformed
 **An agent is being blocked unexpectedly**
 Run `openclaw agents list` to confirm the exact agent ID. Agent IDs are case-sensitive and must match the string in `allowAgents` exactly.
 
-## Plugin manifest: `trustedToolPolicies`
+## Plugin manifest
 
-The `openclaw.plugin.json` manifest declares `contracts.trustedToolPolicies: ["agent-acl"]`. This tells OpenClaw's gateway that this plugin provides a trusted tool policy and should be loaded before tool calls are dispatched — it's what grants the plugin permission to intercept `before_tool_call` events.
+The plugin uses an ordinary `before_tool_call` hook (a block is terminal and skips lower-priority handlers), so the manifest declares no contracts and installing it needs no `--accept-capabilities`. Up to 1.0.2 it declared `contracts.trustedToolPolicies`, which only gates `api.registerTrustedToolPolicy()` and was never used.
 
 ## Requirements
 
-- OpenClaw `>=2026.6.8`
+- OpenClaw `>=2026.6.8` (tested on 2026.6.8 and 2026.11.1)
 - Node.js `>=22.19`
 
 ## License

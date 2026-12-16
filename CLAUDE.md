@@ -10,7 +10,7 @@ The plugin is split across three TypeScript source files so the security-critica
 
 ```bash
 npm install            # install dev deps
-npm test               # run all 71 Vitest tests
+npm test               # run all 72 Vitest tests
 npm run test:coverage  # run tests + generate coverage/lcov.info
 npm run typecheck      # tsc --noEmit (covers all source + test files)
 npm run build          # compile → dist/index.js + dist/agent-acl-ui/
@@ -86,7 +86,7 @@ The `before_tool_call` handler is captured from `api.on()` spy calls; the HTTP h
 | `acl-store.test.ts` | Unit tests for loadAcl, validateAclWrite, writeAclAtomic, AclStore (25 tests) |
 | `http-ui.test.ts` | Unit tests for HTTP route handler (20 tests) |
 | `vitest.config.ts` | Test + coverage config |
-| `openclaw.plugin.json` | Plugin manifest; declares `trustedToolPolicies` contract |
+| `openclaw.plugin.json` | Plugin manifest: id and config schema (no contracts) |
 | `acl.json.example` | Sample config to copy |
 | `dist/index.js` | Committed compiled output |
 | `dist/agent-acl-ui/` | Committed compiled UI assets |

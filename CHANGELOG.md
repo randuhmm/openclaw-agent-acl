@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-16
+
+### Fixed
+- Web UI agent list was empty on OpenClaw 2026.10+: agents moved from the `agents.list` array to
+  `agents.entries` keyed by id (doctor migrates it). `knownAgentIds` now reads both.
+
+### Changed
+- Dropped `contracts.trustedToolPolicies` from the manifest. It gates `api.registerTrustedToolPolicy()`,
+  which the plugin never used; the ordinary `before_tool_call` hook needs no contract, so installs no
+  longer need `--accept-capabilities`.
+- Tested against OpenClaw 2026.11.1 (dev dependency pinned for typecheck; CI on Node 24, which it needs);
+  peer dependency `>=2026.6.8`.
+- CHANGELOG: the web UI notes sat under a second `1.0.1` heading; they shipped in 1.0.2 and are listed there.
+
 ## [1.0.2] - 2026-07-01
 
 ### Fixed
@@ -10,8 +24,6 @@
   when the UI was accessed via a reverse proxy (nginx, Cloudflare Tunnel, etc.).
   The token is read from the URL hash on first load (`/agent-acl-ui/#<token>`), stripped
   from the URL, and persisted to `sessionStorage` for the remainder of the browser session.
-
-## [1.0.1] - 2026-06-xx
 
 ### Added
 - **Web UI**: browser-based permission editor served at `/agent-acl-ui/` (configurable via

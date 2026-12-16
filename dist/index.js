@@ -158,13 +158,20 @@ function serveStatic(res, filePath) {
   res.setHeader("Cache-Control", "no-store");
   res.end(contents);
 }
+function knownAgents(agents) {
+  const a = agents ?? {};
+  const ids = /* @__PURE__ */ new Set();
+  if (a.entries && typeof a.entries === "object") Object.keys(a.entries).forEach((id) => ids.add(id));
+  if (Array.isArray(a.list)) a.list.forEach((x) => typeof x?.id === "string" && ids.add(x.id));
+  return [...ids];
+}
 function buildViewModel(api, store, aclPath) {
   const mcpServers = api.config.mcp?.servers ?? {};
   const knownMcpServers = Object.entries(mcpServers).map(([name, cfg]) => ({
     name,
     enabled: cfg?.enabled !== false
   }));
-  const knownAgentIds = (api.config.agents?.list ?? []).map((a) => a.id);
+  const knownAgentIds = knownAgents(api.config.agents);
   return {
     servers: store.get().servers,
     knownMcpServers,
