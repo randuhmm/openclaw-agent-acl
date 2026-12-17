@@ -14,8 +14,14 @@
       },
       "uiEnabled": {
         "type": "boolean",
-        "default": true,
-        "description": "Enable the browser-based permission editor UI (served at uiPath). Default: true."
+        "default": false,
+        "description": "Enable the browser-based permission editor UI (served at uiPath). Anyone holding the gateway token can then rewrite the rules; every change is logged. Default: false."
+      },
+      "defaultPolicy": {
+        "type": "string",
+        "enum": ["allow", "deny"],
+        "default": "allow",
+        "description": "What happens to MCP tools of a server with no rule in acl.json: allow (every agent may use them) or deny (no agent may)."
       },
       "uiPath": {
         "type": "string",

@@ -1,8 +1,16 @@
 {
   "name": "@randuhmm/openclaw-agent-acl",
-  "version": "1.0.4",
+  "version": "1.1.0",
   "description": "Per-agent MCP tool access control for OpenClaw",
   "type": "module",
+  "files": [
+    "dist",
+    "openclaw.plugin.json",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md",
+    "acl.json.example"
+  ],
   "scripts": {
     "build": "tsup index.ts --format esm --outDir dist --external openclaw --external node:fs --external node:path --external node:http --external node:url --publicDir ui",
     "plugin:build": "npm run build",

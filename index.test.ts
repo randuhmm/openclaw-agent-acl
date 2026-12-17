@@ -13,6 +13,7 @@ vi.mock('openclaw/plugin-sdk/plugin-entry', () => ({
 
 import { readFileSync } from 'node:fs';
 import plugin from './index.js';
+import { resetSharedStores } from './acl-store.js';
 
 const mockReadFileSync = vi.mocked(readFileSync);
 
@@ -31,7 +32,7 @@ function makeMockApi(opts?: { pluginConfig?: Record<string, unknown>; rootDir?: 
     pluginConfig: opts?.pluginConfig,
     rootDir: opts?.rootDir ?? '/fake/root',
     config: { mcp: { servers: {} }, agents: { list: [] } },
-    logger: { info: vi.fn() },
+    logger: { info: vi.fn(), warn: vi.fn() },
     on: vi.fn((eventName: string, fn: BeforeToolCallHandler) => {
       if (eventName === 'before_tool_call') capturedHandler = fn;
     }),
@@ -54,6 +55,7 @@ const p = plugin as unknown as {
 
 beforeEach(() => {
   mockReadFileSync.mockReset();
+  resetSharedStores();
 });
 
 // ─── Plugin metadata ──────────────────────────────────────────────────────────
@@ -77,61 +79,55 @@ describe('plugin metadata', () => {
   });
 });
 
-// ─── loadAcl — file read failure ─────────────────────────────────────────────
+// ─── unusable acl.json: fail closed ─────────────────────────────────────────
+// Since 1.1.0 register() never throws on a bad acl.json: a throw only marks the plugin as errored and the gateway
+// starts without the hook (every agent could use every MCP server). Instead every MCP tool is blocked.
 
-describe('loadAcl — file read failure', () => {
-  it('throws when readFileSync throws', () => {
+async function expectFailClosed(api: ReturnType<typeof makeMockApi>['api'], getHandler: () => BeforeToolCallHandler,
+                                message: RegExp | string) {
+  expect(() => p.register(api)).not.toThrow();
+  const handler = getHandler();
+  const mcp = await handler({ toolName: 'any-server__tool' }, { agentId: 'agent1' });
+  expect(mcp.block).toBe(true);
+  expect(mcp.blockReason).toMatch(message);
+  expect(await handler({ toolName: 'exec' }, { agentId: 'agent1' })).toEqual({ block: false });
+  expect(api.logger.warn).toHaveBeenCalledWith(expect.stringMatching(/BLOCKING ALL MCP TOOLS/));
+}
+
+describe('unusable acl.json blocks every MCP tool', () => {
+  it('when the file cannot be read (message names the path)', async () => {
     mockReadFileSync.mockImplementation(() => {
       throw new Error('ENOENT: no such file');
     });
-    const { api } = makeMockApi();
-    expect(() => p.register(api)).toThrow(/cannot read acl\.json/);
+    const { api, getHandler } = makeMockApi({ rootDir: '/my/project' });
+    await expectFailClosed(api, getHandler, /cannot read acl\.json at "\/my\/project\/acl\.json"/);
   });
 
-  it('error message includes the file path', () => {
-    mockReadFileSync.mockImplementation(() => {
-      throw new Error('ENOENT');
-    });
-    const { api } = makeMockApi({ rootDir: '/my/project' });
-    expect(() => p.register(api)).toThrow('/my/project/acl.json');
-  });
-});
-
-// ─── loadAcl — JSON parse failure ────────────────────────────────────────────
-
-describe('loadAcl — JSON parse failure', () => {
-  it('throws when the file content is not valid JSON', () => {
+  it('when it is not valid JSON', async () => {
     mockReadFileSync.mockReturnValue('not { valid json');
-    const { api } = makeMockApi();
-    expect(() => p.register(api)).toThrow(/is not valid JSON/);
+    const { api, getHandler } = makeMockApi();
+    await expectFailClosed(api, getHandler, /is not valid JSON/);
   });
 
-  it('error message includes the file path', () => {
-    mockReadFileSync.mockReturnValue('{bad}');
-    const { api } = makeMockApi({ rootDir: '/my/project' });
-    expect(() => p.register(api)).toThrow('/my/project/acl.json');
-  });
-});
-
-// ─── loadAcl — schema validation ─────────────────────────────────────────────
-
-describe('loadAcl — schema validation', () => {
-  it('throws when acl.json has no "servers" key', () => {
-    mockReadFileSync.mockReturnValue(JSON.stringify({ rules: {} }));
-    const { api } = makeMockApi();
-    expect(() => p.register(api)).toThrow(/top-level "servers" object/);
+  it('when "servers" is missing, an array or null', async () => {
+    for (const bad of [{ rules: {} }, { servers: [] }, { servers: null }]) {
+      resetSharedStores();
+      mockReadFileSync.mockReturnValue(JSON.stringify(bad));
+      const { api, getHandler } = makeMockApi();
+      await expectFailClosed(api, getHandler, /servers|unknown top-level key/);
+    }
   });
 
-  it('throws when "servers" is an array', () => {
-    mockReadFileSync.mockReturnValue(JSON.stringify({ servers: [] }));
-    const { api } = makeMockApi();
-    expect(() => p.register(api)).toThrow(/top-level "servers" object/);
+  it('when allowAgents is a string (used to be a substring match)', async () => {
+    mockReadFileSync.mockReturnValue(JSON.stringify({ servers: { ha: { allowAgents: 'jonny-assistant' } } }));
+    const { api, getHandler } = makeMockApi();
+    await expectFailClosed(api, getHandler, /array of strings/);
   });
 
-  it('throws when "servers" is null', () => {
-    mockReadFileSync.mockReturnValue(JSON.stringify({ servers: null }));
-    const { api } = makeMockApi();
-    expect(() => p.register(api)).toThrow(/top-level "servers" object/);
+  it('when a rule has an unknown key', async () => {
+    mockReadFileSync.mockReturnValue(JSON.stringify({ servers: { ha: { allowAgents: ['a'], tools: ['x'] } } }));
+    const { api, getHandler } = makeMockApi();
+    await expectFailClosed(api, getHandler, /unknown key "tools"/);
   });
 });
 

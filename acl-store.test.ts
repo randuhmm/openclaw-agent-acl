@@ -43,8 +43,22 @@ describe('loadAcl', () => {
   });
 
   it('throws when servers key is missing', () => {
-    mockRead.mockReturnValue(JSON.stringify({ rules: {} }));
+    mockRead.mockReturnValue(JSON.stringify({}));
     expect(() => loadAcl('/fake/acl.json')).toThrow(/top-level "servers" object/);
+  });
+
+  it('throws on unknown top-level keys and string allowAgents (strict since 1.1.0)', () => {
+    mockRead.mockReturnValue(JSON.stringify({ rules: {} }));
+    expect(() => loadAcl('/fake/acl.json')).toThrow(/unknown top-level key "rules"/);
+    mockRead.mockReturnValue(JSON.stringify({ servers: { ha: { allowAgents: 'jonny' } } }));
+    expect(() => loadAcl('/fake/acl.json')).toThrow(/array of strings/);
+  });
+
+  it('keeps a "__proto__" server key as a plain rule', () => {
+    mockRead.mockReturnValue('{"servers":{"__proto__":{"allowAgents":["a"]}}}');
+    const acl = loadAcl('/fake/acl.json');
+    expect(Object.keys(acl.servers)).toEqual(['__proto__']);
+    expect(Object.getPrototypeOf(acl.servers)).toBeNull();
   });
 
   it('throws when servers is an array', () => {
@@ -179,8 +193,8 @@ describe('AclStore', () => {
 
   it('before_tool_call semantics: updated store is visible immediately', () => {
     const store = new AclStore({ servers: {} });
-    expect(store.get().servers['my-mcp']).toBeUndefined();
+    expect(store.get()!.servers['my-mcp']).toBeUndefined();
     store.update({ servers: { 'my-mcp': { allowAgents: ['agent1'] } } });
-    expect(store.get().servers['my-mcp'].allowAgents).toContain('agent1');
+    expect(store.get()!.servers['my-mcp'].allowAgents).toContain('agent1');
   });
 });

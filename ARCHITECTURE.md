@@ -52,9 +52,21 @@ The parsed config is held in an `AclStore` instance (also in `acl-store.ts`) for
 
 This in-memory update is **not** the same as v1.1 hot-reload. v1.1 will watch for *external* edits to `acl.json` (made by hand or another process) via `fs.watch`. The `AclStore` only reflects writes made through the plugin's own HTTP write handler.
 
-### Default-open policy
+### Default policy and failing closed
 
-Any MCP server not listed in `acl.json` is fully unrestricted. This is an intentional "lock what you need" design: adding the plugin doesn't break anything by default, and you opt specific servers into the allowlist incrementally.
+By default (`defaultPolicy: "allow"`) an MCP server not listed in `acl.json` is unrestricted: adding the plugin
+doesn't break anything, and you opt servers into the allowlist one by one (startup logs a warning for each open
+server). `defaultPolicy: "deny"` blocks every MCP server without a rule.
+
+If `acl.json` can't be read or fails validation, the plugin does **not** throw (OpenClaw would mark it as errored
+and start without the hook). It registers the hook anyway and blocks every MCP tool until the file is fixed.
+
+### Server names
+
+OpenClaw turns each configured MCP server name into a safe tool prefix (`policy.ts` mirrors its
+`assignSafeServerNames`: unsafe characters → `-`, `mcp-` before a leading non-letter, 30 characters, `-2`
+suffixes for collisions in declaration order). Rules are keyed by the configured name; the hook matches a tool to
+the rule whose safe name is its longest `<name>__` prefix.
 
 ### Agent ID resolution
 

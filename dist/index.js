@@ -14,20 +14,17 @@ function loadAcl(aclPath) {
       `agent-acl: cannot read acl.json at "${aclPath}". Create the file or set aclPath in plugin config.`
     );
   }
-  let acl;
+  let parsed;
   try {
-    acl = JSON.parse(raw);
+    parsed = JSON.parse(raw);
   } catch (e) {
     throw new Error(`agent-acl: acl.json at "${aclPath}" is not valid JSON: ${e}`);
   }
-  if (!acl || acl.servers == null || typeof acl.servers !== "object" || Array.isArray(acl.servers)) {
-    throw new Error(`agent-acl: acl.json must have a top-level "servers" object`);
-  }
-  return acl;
+  return validateAclWrite(parsed);
 }
 function validateAclWrite(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new Error('agent-acl: request body must be an object with a "servers" key');
+    throw new Error('agent-acl: acl.json must be an object with a top-level "servers" object');
   }
   const obj = value;
   for (const key of Object.keys(obj)) {
@@ -37,9 +34,9 @@ function validateAclWrite(value) {
   }
   const servers = obj.servers;
   if (servers == null || typeof servers !== "object" || Array.isArray(servers)) {
-    throw new Error('agent-acl: "servers" must be an object');
+    throw new Error('agent-acl: acl.json must have a top-level "servers" object');
   }
-  const validatedServers = {};
+  const validatedServers = /* @__PURE__ */ Object.create(null);
   for (const [serverName, rule] of Object.entries(servers)) {
     if (!rule || typeof rule !== "object" || Array.isArray(rule)) {
       throw new Error(`agent-acl: rule for server "${serverName}" must be an object`);
@@ -80,16 +77,33 @@ function writeAclAtomic(aclPath, config) {
 }
 var AclStore = class {
   acl;
-  constructor(initial) {
+  error;
+  constructor(initial, error) {
     this.acl = initial;
+    this.error = error;
   }
   get() {
     return this.acl;
   }
+  loadError() {
+    return this.error;
+  }
   update(next) {
     this.acl = next;
+    this.error = void 0;
   }
 };
+var SHARED = /* @__PURE__ */ Symbol.for("openclaw-agent-acl.stores");
+function sharedStore(aclPath, create) {
+  const g = globalThis;
+  const stores = g[SHARED] ??= /* @__PURE__ */ new Map();
+  let store = stores.get(aclPath);
+  if (!store) {
+    store = create();
+    stores.set(aclPath, store);
+  }
+  return store;
+}
 
 // http-ui.ts
 import { readFileSync as readFileSync2 } from "fs";
@@ -173,13 +187,14 @@ function buildViewModel(api, store, aclPath) {
   }));
   const knownAgentIds = knownAgents(api.config.agents);
   return {
-    servers: store.get().servers,
+    servers: store.get()?.servers ?? {},
+    loadError: store.loadError() ?? null,
     knownMcpServers,
     knownAgentIds,
     aclPath
   };
 }
-async function handlePutAcl(req, res, store, aclPath) {
+async function handlePutAcl(req, res, store, aclPath, log) {
   const body = await readJsonBody(req, MAX_BODY_BYTES);
   if (!body.ok) {
     sendJson(res, body.status, { error: body.message });
@@ -200,7 +215,11 @@ async function handlePutAcl(req, res, store, aclPath) {
     });
     return;
   }
+  const before = store.get()?.servers ?? {};
   store.update(config);
+  const keys = /* @__PURE__ */ new Set([...Object.keys(before), ...Object.keys(config.servers)]);
+  const changes = [...keys].filter((k) => JSON.stringify(before[k]?.allowAgents ?? null) !== JSON.stringify(config.servers[k]?.allowAgents ?? null)).map((k) => `${k}: ${JSON.stringify(before[k]?.allowAgents ?? null)} -> ${JSON.stringify(config.servers[k]?.allowAgents ?? null)}`);
+  log(`agent-acl: ACL replaced through the web UI from ${req.socket?.remoteAddress ?? "unknown"}; ${Object.keys(config.servers).length} rule(s); changes: ${changes.length ? changes.join("; ") : "none"}`);
   sendJson(res, 200, { servers: config.servers });
 }
 function registerHttpUi(api, store, aclPath, uiPath = "/agent-acl-ui/") {
@@ -223,7 +242,7 @@ function registerHttpUi(api, store, aclPath, uiPath = "/agent-acl-ui/") {
       }
       if (pathname === aclApiPath) {
         if (method === "PUT") {
-          await handlePutAcl(req, res, store, aclPath);
+          await handlePutAcl(req, res, store, aclPath, (m) => (api.logger.warn ?? api.logger.info)(m));
         } else {
           res.setHeader("Allow", "PUT");
           sendJson(res, 405, { error: "Method Not Allowed" });
@@ -244,29 +263,107 @@ function registerHttpUi(api, store, aclPath, uiPath = "/agent-acl-ui/") {
   });
 }
 
+// policy.ts
+var SAFE_RE = /[^A-Za-z0-9_-]/g;
+var MAX_PREFIX = 30;
+function sanitize(raw) {
+  const normalized = raw.trim().replace(SAFE_RE, "-") || "mcp";
+  const providerSafe = /^[A-Za-z]/.test(normalized) ? normalized : `mcp-${normalized}`;
+  return providerSafe.length > MAX_PREFIX ? providerSafe.slice(0, MAX_PREFIX) : providerSafe;
+}
+function assignSafeServerNames(serverNames) {
+  const used = /* @__PURE__ */ new Set();
+  const out = /* @__PURE__ */ new Map();
+  for (const name of serverNames) {
+    const base = sanitize(name);
+    let candidate = base;
+    let n = 2;
+    while (used.has(candidate.toLowerCase())) {
+      const suffix = `-${n}`;
+      candidate = `${base.slice(0, Math.max(1, MAX_PREFIX - suffix.length))}${suffix}`;
+      n += 1;
+    }
+    used.add(candidate.toLowerCase());
+    out.set(name, candidate);
+  }
+  return out;
+}
+function safeNameFor(key, assigned) {
+  return assigned.get(key) ?? sanitize(key);
+}
+function isMcpTool(toolName) {
+  return toolName.includes("__");
+}
+function decide(toolName, agentId, acl, assigned, defaultPolicy, loadError) {
+  if (acl === null) {
+    if (!isMcpTool(toolName)) return { block: false };
+    return { block: true, blockReason: `MCP tools are blocked: the tool ACL could not be loaded (${loadError ?? "unknown error"})` };
+  }
+  let best = null;
+  for (const key of Object.keys(acl.servers)) {
+    const prefix = safeNameFor(key, assigned);
+    if (toolName.startsWith(`${prefix}__`) && (!best || prefix.length > best.prefix.length)) {
+      best = { key, prefix };
+    }
+  }
+  if (!best) {
+    if (defaultPolicy === "deny" && isMcpTool(toolName)) {
+      return { block: true, blockReason: `No ACL rule covers "${toolName}" and the default policy is deny` };
+    }
+    return { block: false };
+  }
+  const agent = agentId ?? "main";
+  if (acl.servers[best.key].allowAgents.includes(agent)) return { block: false, server: best.key };
+  return {
+    block: true,
+    blockReason: `Agent "${agent}" does not have access to "${best.key}" tools`,
+    server: best.key
+  };
+}
+
 // index.ts
 var index_default = definePluginEntry({
   id: "agent-acl",
   name: "Agent Tool ACL",
   description: "Restricts MCP server tool access per agent via acl.json",
   register(api) {
+    const warn = (msg) => (api.logger.warn ?? api.logger.info)(msg);
     const aclPath = api.pluginConfig?.["aclPath"] ?? join3(api.rootDir, "acl.json");
-    const acl = loadAcl(aclPath);
-    api.logger.info(`agent-acl: loaded ${Object.keys(acl.servers).length} server rule(s) from ${aclPath}`);
-    const store = new AclStore(acl);
-    api.on("before_tool_call", async (event, ctx) => {
-      const serverName = event.toolName.split("__")[0];
-      const rule = store.get().servers[serverName];
-      if (!rule) return { block: false };
-      const agentId = ctx.agentId ?? "main";
-      if (rule.allowAgents.includes(agentId)) return { block: false };
-      api.logger.info(`agent-acl: blocked agent="${agentId}" from tool="${event.toolName}"`);
-      return {
-        block: true,
-        blockReason: `Agent "${agentId}" does not have access to "${serverName}" tools`
-      };
+    const defaultPolicy = api.pluginConfig?.["defaultPolicy"] === "deny" ? "deny" : "allow";
+    const store = sharedStore(aclPath, () => {
+      try {
+        return new AclStore(loadAcl(aclPath));
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        warn(`agent-acl: BLOCKING ALL MCP TOOLS until acl.json is fixed: ${msg}`);
+        return new AclStore(null, msg);
+      }
     });
-    const uiEnabled = api.pluginConfig?.["uiEnabled"] ?? true;
+    const configured = Object.keys(api.config?.mcp?.servers ?? {});
+    const assigned = assignSafeServerNames(configured);
+    const acl = store.get();
+    if (acl) {
+      api.logger.info(
+        `agent-acl: loaded ${Object.keys(acl.servers).length} server rule(s) from ${aclPath} (default policy: ${defaultPolicy})`
+      );
+      for (const key of Object.keys(acl.servers)) {
+        if (configured.length && !configured.includes(key)) {
+          warn(`agent-acl: rule "${key}" names no configured MCP server; it matches tools named "${safeNameFor(key, assigned)}__*"`);
+        }
+      }
+      for (const name of configured) {
+        if (!(name in acl.servers) && defaultPolicy === "allow") {
+          warn(`agent-acl: MCP server "${name}" has no rule: every agent may use it`);
+        }
+      }
+    }
+    api.on("before_tool_call", async (event, ctx) => {
+      const d = decide(event.toolName, ctx.agentId, store.get(), assigned, defaultPolicy, store.loadError());
+      if (!d.block) return { block: false };
+      api.logger.info(`agent-acl: blocked agent="${ctx.agentId ?? "main"}" from tool="${event.toolName}"`);
+      return { block: true, blockReason: d.blockReason };
+    });
+    const uiEnabled = api.pluginConfig?.["uiEnabled"] ?? false;
     if (uiEnabled) {
       const uiPath = api.pluginConfig?.["uiPath"] ?? "/agent-acl-ui/";
       registerHttpUi(api, store, aclPath, uiPath);

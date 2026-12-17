@@ -2,7 +2,7 @@
 
 ## What this is
 
-An OpenClaw plugin that enforces per-agent MCP server access control. It intercepts every `before_tool_call` event, looks up the calling server in `acl.json`, and blocks or allows based on an agent allowlist. Default-open: servers not listed in `acl.json` are unrestricted.
+An OpenClaw plugin that enforces per-agent MCP server access control. It intercepts every `before_tool_call` event, looks up the calling server in `acl.json`, and blocks or allows based on an agent allowlist. Default-open (`defaultPolicy: "allow"`): servers not listed in `acl.json` are unrestricted; `"deny"` blocks them. If `acl.json` is unusable, every MCP tool is blocked (fail closed).
 
 The plugin is split across three TypeScript source files so the security-critical hook stays auditable in isolation from the new HTTP admin surface. This is an intentional departure from the original single-file convention.
 
@@ -10,7 +10,7 @@ The plugin is split across three TypeScript source files so the security-critica
 
 ```bash
 npm install            # install dev deps
-npm test               # run all 74 Vitest tests
+npm test               # run all Vitest tests
 npm run test:coverage  # run tests + generate coverage/lcov.info
 npm run typecheck      # tsc --noEmit (covers all source + test files)
 npm run build          # compile → dist/index.js + dist/agent-acl-ui/
@@ -23,7 +23,7 @@ Three source files:
 
 ### `acl-store.ts`
 
-**`loadAcl(aclPath)`** — reads and validates `acl.json` at startup via `readFileSync`. Throws with descriptive messages on missing file, invalid JSON, or wrong schema. Called once in `register()`.
+**`loadAcl(aclPath)`** — reads and validates `acl.json` at startup via `readFileSync`. Strict (same schema as the UI write path); throws with descriptive messages on missing file, invalid JSON, or wrong schema. `register()` catches that and stores a null ACL, so the hook blocks every MCP tool. One `AclStore` per path is shared across repeated `register()` calls (`sharedStore`).
 
 **`validateAclWrite(value)`** — stricter, schema-locked validation for the HTTP write path. Rejects unknown top-level keys and unknown per-server keys (e.g. `denyAgents`, `tools`) so the UI can never silently accept fields that belong to a future, unimplemented schema version (v1.2–v1.4).
 
@@ -33,7 +33,7 @@ Three source files:
 
 ### `index.ts`
 
-Thin orchestration layer. Builds the `AclStore`, registers the `before_tool_call` hook, and conditionally calls `registerHttpUi` based on the `uiEnabled` config (default: true).
+Thin orchestration layer. Builds the `AclStore`, registers the `before_tool_call` hook, and conditionally calls `registerHttpUi` based on the `uiEnabled` config (default: false since 1.1.0). The decision itself is `decide()` in `policy.ts`, with OpenClaw's server-name mapping.
 
 ```
 tool call arrives
@@ -66,10 +66,10 @@ The `before_tool_call` handler is captured from `api.on()` spy calls; the HTTP h
 
 ## Key invariants
 
-- **Default-open**: a server absent from `acl.json` is never blocked
+- **Default-open** unless `defaultPolicy: "deny"`; **fail closed** when `acl.json` is unusable (all MCP tools blocked)
 - **Agent ID fallback**: `ctx.agentId ?? 'main'` — missing agentId is treated as `"main"`
 - **Case-sensitive**: agent IDs and server names must match exactly
-- **Server name**: always the first `__`-delimited segment of the tool name
+- **Server name**: the rule whose OpenClaw-safe name is the tool's longest `<name>__` prefix (`policy.ts`)
 - **Single load**: `acl.json` is read once at `register()` time; external edits (not through the UI) require gateway restart (v1.1 adds hot-reload)
 - **UI writes are in-memory**: `store.update()` after each successful `PUT /api/acl` means the hook reflects UI changes immediately — this is NOT the same as v1.1 hot-reload (which watches for external file edits)
 - **`dist/index.js` and `dist/agent-acl-ui/` are committed**: required for `git:`-based installs without a build step

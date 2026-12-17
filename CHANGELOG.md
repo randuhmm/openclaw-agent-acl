@@ -2,6 +2,32 @@
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-16
+
+Security release. Upgrade from any 1.0.x.
+
+### Security
+- **Fails closed when `acl.json` is unusable.** A missing, unreadable or invalid file used to make `register()`
+  throw; OpenClaw then marked the plugin as errored and started the gateway with no hook, so every agent could
+  use every MCP server. Now the hook is always registered and blocks every MCP tool (`<server>__<tool>`) until
+  the file is fixed; built-in tools are not affected. The log says `BLOCKING ALL MCP TOOLS`.
+- **Strict validation at load.** `acl.json` is checked with the same schema as the web UI's write path. Before,
+  `"allowAgents": "name"` (a string) passed and was matched as a substring.
+- **Server names as OpenClaw writes them.** OpenClaw derives each MCP tool prefix from the configured server name
+  (unsafe characters become `-`, a leading non-letter gets `mcp-`, 30-character cut, `-2` suffixes for
+  collisions). Rules are keyed by the configured name and matched through the same mapping, so a server such as
+  `my.server` is no longer silently unrestricted. Tool names are matched by the longest `<name>__` prefix, so
+  server names containing `__` work too.
+- **Web UI off by default** (`uiEnabled: false`). Anyone with the gateway token could rewrite the rules through it.
+  When enabled, every change is logged with what changed and from where.
+- One store per `acl.json` shared across repeated `register()` calls, so UI edits reach the active hook.
+
+### Added
+- `defaultPolicy: "deny"` plugin option: MCP servers with no rule are blocked for every agent.
+- Startup warnings for rules that name no configured server and (with the default `allow`) servers without a rule.
+- `files` in package.json: the npm package carries only `dist/`, the manifest, README, LICENSE, CHANGELOG and the
+  example.
+
 ## [1.0.4] - 2026-12-16
 
 ### Fixed

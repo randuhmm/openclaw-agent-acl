@@ -6,10 +6,9 @@ export interface AclConfig {
 }
 
 /**
- * Reads and validates acl.json at startup. Kept permissive on shape (only
- * checks the top-level "servers" key) to match the original v1.0 behavior —
- * stricter, schema-locked validation lives in validateAclWrite for the HTTP
- * write path, which is new surface and can afford to be stricter.
+ * Reads and validates acl.json at startup with the same strict schema as the HTTP write path (since 1.1.0; before,
+ * only the top-level "servers" key was checked, so `"allowAgents": "name"` became a substring match). Throws on any
+ * problem; the caller then blocks every MCP tool instead of running without rules.
  */
 export function loadAcl(aclPath: string): AclConfig {
   let raw: string;
@@ -21,16 +20,13 @@ export function loadAcl(aclPath: string): AclConfig {
       `Create the file or set aclPath in plugin config.`,
     );
   }
-  let acl: AclConfig;
+  let parsed: unknown;
   try {
-    acl = JSON.parse(raw) as AclConfig;
+    parsed = JSON.parse(raw);
   } catch (e) {
     throw new Error(`agent-acl: acl.json at "${aclPath}" is not valid JSON: ${e}`);
   }
-  if (!acl || acl.servers == null || typeof acl.servers !== 'object' || Array.isArray(acl.servers)) {
-    throw new Error(`agent-acl: acl.json must have a top-level "servers" object`);
-  }
-  return acl;
+  return validateAclWrite(parsed);
 }
 
 /**
@@ -41,7 +37,7 @@ export function loadAcl(aclPath: string): AclConfig {
  */
 export function validateAclWrite(value: unknown): AclConfig {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    throw new Error('agent-acl: request body must be an object with a "servers" key');
+    throw new Error('agent-acl: acl.json must be an object with a top-level "servers" object');
   }
   const obj = value as Record<string, unknown>;
   for (const key of Object.keys(obj)) {
@@ -51,10 +47,10 @@ export function validateAclWrite(value: unknown): AclConfig {
   }
   const servers = obj.servers;
   if (servers == null || typeof servers !== 'object' || Array.isArray(servers)) {
-    throw new Error('agent-acl: "servers" must be an object');
+    throw new Error('agent-acl: acl.json must have a top-level "servers" object');
   }
 
-  const validatedServers: Record<string, { allowAgents: string[] }> = {};
+  const validatedServers: Record<string, { allowAgents: string[] }> = Object.create(null);
   for (const [serverName, rule] of Object.entries(servers as Record<string, unknown>)) {
     if (!rule || typeof rule !== 'object' || Array.isArray(rule)) {
       throw new Error(`agent-acl: rule for server "${serverName}" must be an object`);
@@ -102,23 +98,51 @@ export function writeAclAtomic(aclPath: string, config: AclConfig): void {
 }
 
 /**
- * Holds the in-memory ACL so the before_tool_call hook and the HTTP UI's
- * write handler can share a single mutable view without a closed-over
- * `const`. update() is called after a successful write so the hook reflects
- * UI edits without a gateway restart.
+ * Holds the in-memory ACL so the before_tool_call hook and the HTTP UI's write handler share one view. `acl` is null
+ * while acl.json is unusable (the hook then blocks every MCP tool). update() is called after a successful UI write,
+ * so the hook reflects edits without a gateway restart.
  */
 export class AclStore {
-  private acl: AclConfig;
+  private acl: AclConfig | null;
+  private error: string | undefined;
 
-  constructor(initial: AclConfig) {
+  constructor(initial: AclConfig | null, error?: string) {
     this.acl = initial;
+    this.error = error;
   }
 
-  get(): AclConfig {
+  get(): AclConfig | null {
     return this.acl;
+  }
+
+  loadError(): string | undefined {
+    return this.error;
   }
 
   update(next: AclConfig): void {
     this.acl = next;
+    this.error = undefined;
   }
+}
+
+const SHARED = Symbol.for('openclaw-agent-acl.stores');
+
+/**
+ * OpenClaw may call register() more than once (seen on 2026.11), binding the hook from one call and the HTTP route
+ * from another. One store per acl.json path, kept on globalThis, makes them all see the same rules.
+ */
+export function sharedStore(aclPath: string, create: () => AclStore): AclStore {
+  const g = globalThis as unknown as Record<symbol, Map<string, AclStore> | undefined>;
+  const stores = (g[SHARED] ??= new Map<string, AclStore>());
+  let store = stores.get(aclPath);
+  if (!store) {
+    store = create();
+    stores.set(aclPath, store);
+  }
+  return store;
+}
+
+/** Tests only: forget the shared stores. */
+export function resetSharedStores(): void {
+  delete (globalThis as unknown as Record<symbol, unknown>)[SHARED];
 }

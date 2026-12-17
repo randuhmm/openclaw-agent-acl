@@ -97,7 +97,8 @@ function buildViewModel(api: OpenClawPluginApi, store: AclStore, aclPath: string
   }));
   const knownAgentIds = knownAgents(api.config.agents);
   return {
-    servers: store.get().servers,
+    servers: store.get()?.servers ?? {},
+    loadError: store.loadError() ?? null,
     knownMcpServers,
     knownAgentIds,
     aclPath,
@@ -109,6 +110,7 @@ async function handlePutAcl(
   res: ServerResponse,
   store: AclStore,
   aclPath: string,
+  log: (msg: string) => void,
 ): Promise<void> {
   const body = await readJsonBody(req, MAX_BODY_BYTES);
   if (!body.ok) {
@@ -130,7 +132,15 @@ async function handlePutAcl(
     });
     return;
   }
+  const before = store.get()?.servers ?? {};
   store.update(config);
+  // Audit trail: every change made through the UI, with what changed.
+  const keys = new Set([...Object.keys(before), ...Object.keys(config.servers)]);
+  const changes = [...keys]
+    .filter((k) => JSON.stringify(before[k]?.allowAgents ?? null) !== JSON.stringify(config.servers[k]?.allowAgents ?? null))
+    .map((k) => `${k}: ${JSON.stringify(before[k]?.allowAgents ?? null)} -> ${JSON.stringify(config.servers[k]?.allowAgents ?? null)}`);
+  log(`agent-acl: ACL replaced through the web UI from ${req.socket?.remoteAddress ?? 'unknown'}; ` +
+      `${Object.keys(config.servers).length} rule(s); changes: ${changes.length ? changes.join('; ') : 'none'}`);
   sendJson(res, 200, { servers: config.servers });
 }
 
@@ -162,7 +172,7 @@ export function registerHttpUi(
 
       if (pathname === aclApiPath) {
         if (method === 'PUT') {
-          await handlePutAcl(req, res, store, aclPath);
+          await handlePutAcl(req, res, store, aclPath, (m) => (api.logger.warn ?? api.logger.info)(m));
         } else {
           res.setHeader('Allow', 'PUT');
           sendJson(res, 405, { error: 'Method Not Allowed' });

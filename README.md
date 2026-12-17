@@ -28,7 +28,7 @@ openclaw plugins install clawhub:randuhmm/openclaw-agent-acl
 Or directly from git (for pre-release versions or self-hosted installs):
 
 ```bash
-openclaw plugins install --force --accept-capabilities git:github.com/randuhmm/openclaw-agent-acl@v1.0.4
+openclaw plugins install --force --accept-capabilities git:github.com/randuhmm/openclaw-agent-acl@v1.1.0
 ```
 
 ## Configuration
@@ -128,7 +128,10 @@ The editor requires an authenticated gateway session (same as any other OpenClaw
 
 The grid doubles as a **rule builder** — checking an agent's checkbox on a default-open server creates a new rule, unchecking removes it. A per-row "Reset to default-open" button removes the rule entirely. Rule changes saved through the UI take effect immediately without a gateway restart.
 
-### Disabling or moving the UI
+### Enabling or moving the UI
+
+The UI is **off by default** (since 1.1.0): anyone holding the gateway token can rewrite the rules through it.
+Every change made through it is logged (rules before and after, client address). To turn it on:
 
 ```json
 {
@@ -136,7 +139,7 @@ The grid doubles as a **rule builder** — checking an agent's checkbox on a def
     "entries": {
       "agent-acl": {
         "config": {
-          "uiEnabled": false
+          "uiEnabled": true
         }
       }
     }
@@ -168,10 +171,14 @@ the UI take effect immediately. Changes made by hand-editing `acl.json` require 
 ## Troubleshooting
 
 **Plugin is loaded but nothing is being blocked**
-Check that the server name in `acl.json` exactly matches the server name as configured in OpenClaw (case-sensitive). The key must equal what appears before `__` in a tool name — e.g. if the tool is `Calendar__list_events`, the server key is `Calendar`, not `calendar-mcp`.
+Use the server name exactly as it is configured in OpenClaw's `mcp.servers` (case-sensitive). The plugin maps it to
+the tool prefix the way OpenClaw does (so `my.server` covers `my-server__*` tools). Startup warns about rules that
+name no configured server and about servers that have no rule. To block unlisted servers too, set
+`"defaultPolicy": "deny"`.
 
-**Gateway fails to start after installing the plugin**
-The plugin now gives a clear error message if `acl.json` is missing or malformed. Check the gateway logs — the message will include the exact path it tried to read and what went wrong.
+**Every MCP tool is blocked**
+`acl.json` is missing or invalid, and the plugin fails closed. The gateway log line `agent-acl: BLOCKING ALL MCP
+TOOLS` names the path and the problem (for example `"allowAgents" ... must be an array of strings`).
 
 **An agent is being blocked unexpectedly**
 Run `openclaw agents list` to confirm the exact agent ID. Agent IDs are case-sensitive and must match the string in `allowAgents` exactly.

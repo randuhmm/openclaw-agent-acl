@@ -209,6 +209,24 @@ describe('GET /api/state', () => {
 // ─── PUT /api/acl ─────────────────────────────────────────────────────────────
 
 describe('PUT /api/acl', () => {
+  it('logs every change made through the UI (audit trail)', async () => {
+    const api = makeApi();
+    const store = makeStore({ ha: { allowAgents: ['a'] }, gone: { allowAgents: ['b'] } });
+    const handler = reg(api, store, '/proj/acl.json');
+    const req = makeRequest({
+      method: 'PUT',
+      url: '/agent-acl-ui/api/acl',
+      body: JSON.stringify({ servers: { ha: { allowAgents: ['a', 'c'] } } }),
+    });
+    await handler(req, makeServerResponse());
+    const logged = [...((api.logger as { info: ReturnType<typeof vi.fn> }).info.mock.calls),
+                    ...(((api.logger as { warn?: ReturnType<typeof vi.fn> }).warn?.mock.calls) ?? [])]
+      .map((c) => String(c[0])).join('\n');
+    expect(logged).toContain('ACL replaced through the web UI');
+    expect(logged).toContain('ha: ["a"] -> ["a","c"]');
+    expect(logged).toContain('gone: ["b"] -> null');
+  });
+
   it('returns 200 and persists + updates store on valid input', async () => {
     const api = makeApi();
     const store = makeStore({});
@@ -224,7 +242,7 @@ describe('PUT /api/acl', () => {
 
     expect(res.statusCode).toBe(200);
     expect(mockWrite).toHaveBeenCalledOnce();
-    expect(store.get().servers['my-mcp'].allowAgents).toContain('agent1');
+    expect(store.get()!.servers['my-mcp'].allowAgents).toContain('agent1');
   });
 
   it('returns 400 for invalid JSON body', async () => {
@@ -278,7 +296,7 @@ describe('PUT /api/acl', () => {
     await handler(req, res);
 
     expect(res.statusCode).toBe(500);
-    expect(store.get().servers['my-mcp']).toBeUndefined();
+    expect(store.get()!.servers['my-mcp']).toBeUndefined();
   });
 
   it('returns 405 for non-PUT methods on /api/acl', async () => {
@@ -305,8 +323,8 @@ describe('PUT /api/acl', () => {
     expect(putRes.statusCode).toBe(200);
 
     // The store (shared with the before_tool_call hook) reflects the updated config
-    expect(store.get().servers['new-server'].allowAgents).toContain('new-agent');
-    expect(store.get().servers['old-server']).toBeUndefined();
+    expect(store.get()!.servers['new-server'].allowAgents).toContain('new-agent');
+    expect(store.get()!.servers['old-server']).toBeUndefined();
   });
 });
 
