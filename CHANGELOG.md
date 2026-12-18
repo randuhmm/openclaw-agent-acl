@@ -1,6 +1,12 @@
 # Changelog
 
-## [Unreleased]
+## [1.1.1] - 2026-12-18
+
+First npm release since 1.0.2: 1.0.3, 1.0.4 and 1.1.0 reached only GitHub and ClawHub (the npm token had expired).
+npm users on 1.0.x get the 1.1.0 security fixes below with this release. No code changes since 1.1.0.
+
+### Dependencies
+- Dev tooling updated (vitest 5, vite 8, TypeScript 7, tsup 9, cross-spawn 7.1.2); the built `dist/` is unchanged.
 
 ### Supply chain
 - Releases are built once from the tag, attested (`gh attestation verify`), published to npm with provenance via
