@@ -28,17 +28,18 @@ openclaw plugins install clawhub:randuhmm/openclaw-agent-acl
 Or directly from git (for pre-release versions or self-hosted installs):
 
 ```bash
-openclaw plugins install --force --accept-capabilities git:github.com/randuhmm/openclaw-agent-acl@v1.1.1
+openclaw plugins install --force --accept-capabilities git:github.com/randuhmm/openclaw-agent-acl@v1.1.2
 ```
 
 ## Verifying a release
 
-From 1.2.0 on, every release is built once by GitHub Actions from its tag (see `.github/workflows/publish.yml`):
+From 1.1.2 on, every release is built once by GitHub Actions from its tag (see `.github/workflows/publish.yml`):
 
-- **npm:** published with provenance through npm trusted publishing (no long-lived token). After installing,
+- **npm:** staged with provenance through npm trusted publishing (no long-lived token), then approved by the
+  maintainer with 2FA before it goes public (npm staged publishing). After installing,
   `npm audit signatures` checks it; npmjs.com shows the commit and workflow that built it.
 - **GitHub release:** the same tarball, with a signed build attestation:
-  `gh attestation verify randuhmm-openclaw-agent-acl-1.2.0.tgz --repo randuhmm/openclaw-agent-acl`
+  `gh attestation verify randuhmm-openclaw-agent-acl-1.1.2.tgz --repo randuhmm/openclaw-agent-acl`
 - **Git installs** load the committed `dist/index.js`. CI fails if it differs from what the source builds to, and
   each release's notes list its sha256, so you can pin it: `sha256sum <checkout>/dist/index.js`.
 

@@ -1,9 +1,18 @@
 # Changelog
 
+## [1.1.2] - 2026-12-18
+
+Same code as 1.1.0 and 1.1.1; this is the first of them on npm.
+
+### Supply chain
+- npm releases are **staged** (`npm stage publish`): the trusted publisher may only stage, and a version goes public
+  when the maintainer approves it with 2FA. 1.1.1's publish was refused because the workflow still called
+  `npm publish`; 1.1.1 is on GitHub and ClawHub only.
+
 ## [1.1.1] - 2026-12-18
 
-First npm release since 1.0.2: 1.0.3, 1.0.4 and 1.1.0 reached only GitHub and ClawHub (the npm token had expired).
-npm users on 1.0.x get the 1.1.0 security fixes below with this release. No code changes since 1.1.0.
+Meant as the first npm release since 1.0.2 (1.0.3, 1.0.4 and 1.1.0 reached only GitHub and ClawHub; the npm token had
+expired), but npm refused it (see 1.1.2). No code changes since 1.1.0.
 
 ### Dependencies
 - Dev tooling updated (vitest 5, vite 8, TypeScript 7, tsup 9, cross-spawn 7.1.2); the built `dist/` is unchanged.

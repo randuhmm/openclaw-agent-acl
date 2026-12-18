@@ -1,8 +1,10 @@
 name: Publish
 
-# A v* tag builds the package once, attests it, and (after approval in the `release` environment) publishes that
-# exact tarball to npm with provenance (trusted publishing: no npm token), submits the tag to ClawHub, and attaches
-# the tarball to a GitHub release. Verify a download: gh attestation verify <file>.tgz --repo randuhmm/openclaw-agent-acl
+# A v* tag builds the package once, attests it, and (after approval in the `release` environment) stages that exact
+# tarball on npm with provenance (trusted publishing, no npm token; the trusted publisher may only stage), submits the
+# tag to ClawHub, and attaches the tarball to a GitHub release. The npm version goes public only when a maintainer
+# runs `npm stage approve` with 2FA (steps in the job summary).
+# Verify a download: gh attestation verify <file>.tgz --repo randuhmm/openclaw-agent-acl
 on:
   push:
     tags:
@@ -70,7 +72,7 @@ jobs:
     runs-on: ubuntu-latest
     environment: release   # required reviewers: publishing waits for an approval
     permissions:
-      id-token: write      # npm trusted publishing + provenance
+      id-token: write      # npm trusted publishing (stage only) + provenance
     steps:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -81,8 +83,28 @@ jobs:
         with:
           name: package
 
-      - name: Publish to npm
-        run: npm publish "./${{ needs.build.outputs.tarball }}" --access public --provenance
+      # Staged, not published: the trusted publisher is allowed `npm stage publish` only, so a stolen GitHub session
+      # or a tampered workflow can't put a version on npm without the maintainer's 2FA approval.
+      - name: Stage on npm
+        run: npm stage publish "./${{ needs.build.outputs.tarball }}" --access public --provenance
+
+      - name: How to approve
+        env:
+          TARBALL: ${{ needs.build.outputs.tarball }}
+          DIST_SHA256: ${{ needs.build.outputs.dist_sha256 }}
+        run: |
+          pkg=$(tar -xOzf "$TARBALL" package/package.json | node -p 'JSON.parse(require("fs").readFileSync(0)).name')
+          {
+            echo "### Staged on npm: approve to publish"
+            echo
+            echo "Tarball sha256: \`$(sha256sum "$TARBALL" | cut -d' ' -f1)\`"
+            echo
+            echo '```sh'
+            echo "npm stage list $pkg                 # find the stage id for $GITHUB_REF_NAME"
+            echo "npm stage download <stage-id>       # optional: check it, sha256 should match the line above"
+            echo "npm stage approve <stage-id>        # 2FA prompt, then it is public"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   clawhub:
     needs: build
