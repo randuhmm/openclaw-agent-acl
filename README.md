@@ -40,6 +40,8 @@ From 1.1.2 on, every release is built once by GitHub Actions from its tag (see `
   `npm audit signatures` checks it; npmjs.com shows the commit and workflow that built it.
 - **GitHub release:** the same tarball, with a signed build attestation:
   `gh attestation verify randuhmm-openclaw-agent-acl-1.1.2.tgz --repo randuhmm/openclaw-agent-acl`
+- **Tags** from 1.1.3 on are signed with a maintainer SSH key listed in `.github/allowed_signers`:
+  `git -c gpg.ssh.allowedSignersFile=.github/allowed_signers verify-tag v1.1.3` (in a clone; prints `Good "git" signature`).
 - **Git installs** load the committed `dist/index.js`. CI fails if it differs from what the source builds to, and
   each release's notes list its sha256, so you can pin it: `sha256sum <checkout>/dist/index.js`.
 
